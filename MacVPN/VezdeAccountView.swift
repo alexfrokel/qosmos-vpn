@@ -449,7 +449,7 @@ private struct VezdeDeviceSheet: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 290)
+                    .frame(height: min(290, CGFloat(list.devices.count) * 64))
                 }
                 if !list.canReset, !list.devices.isEmpty {
                     Text(preferences.text("Для сброса устройств войдите по коду активации."))
@@ -465,13 +465,23 @@ private struct VezdeDeviceSheet: View {
             HStack {
                 if loading || resetting { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(preferences.text("Готово")) { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(resetting)
+                Button { dismiss() } label: {
+                    Text(preferences.text("Готово"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(white: 0.08))
+                        .padding(.horizontal, 15)
+                        .frame(height: 32)
+                        .background(VezdeLayout.mint, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(VezdePress())
+                .keyboardShortcut(.defaultAction)
+                .disabled(resetting)
             }
         }
         .padding(20)
         .frame(width: 410)
+        .foregroundStyle(VezdeLayout.ink)
+        .background(VezdeLayout.panel(connected: false))
         .tint(VezdeLayout.mint)
         .interactiveDismissDisabled(resetting)
         .task { await reload() }
