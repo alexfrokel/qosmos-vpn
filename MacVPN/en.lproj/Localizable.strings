@@ -236,6 +236,10 @@
 "Логин (почта)" = "Login email";
 "Почта не указана" = "Email not provided";
 "Демо-подписка" = "Demo subscription";
+"Подписка Vezde" = "Vezde subscription";
+"Лимит трафика" = "Traffic allowance";
+"Безлимит" = "Unlimited";
+"ГБ" = "GB";
 "Действует до" = "Valid until";
 "Дата не указана" = "Date not set";
 "Активна" = "Active";

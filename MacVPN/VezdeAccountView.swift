@@ -146,7 +146,7 @@ struct VezdeAccountView: View {
     private var subscription: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(preferences.text("Демо-подписка"))
+                Text(preferences.text(model.voxUsage?.demo == true ? "Демо-подписка" : "Подписка Vezde"))
                     .font(.system(size: 21, weight: .semibold, design: .rounded))
                 Spacer(minLength: 4)
                 if let status = subscriptionStatus {
@@ -193,6 +193,15 @@ struct VezdeAccountView: View {
             Divider()
             usageRow("Трафик за месяц", icon: "arrow.up.arrow.down",
                      value: ByteCountFormatter.string(fromByteCount: usage.monthlyBytes, countStyle: .decimal))
+            if usage.trafficUnlimited == true {
+                Divider()
+                usageRow("Лимит трафика", icon: "infinity", value: preferences.text("Безлимит"))
+            } else if let limit = usage.trafficLimitGB {
+                Divider()
+                let locale = Locale(identifier: preferences.language.rawValue)
+                usageRow("Лимит трафика", icon: "gauge.with.dots.needle.33percent",
+                         value: limit.formatted(.number.locale(locale)) + " " + preferences.text("ГБ"))
+            }
         }
         .padding(13)
         .background(panel, in: RoundedRectangle(cornerRadius: 13))

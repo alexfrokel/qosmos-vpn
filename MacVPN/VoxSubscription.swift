@@ -80,6 +80,9 @@ struct VoxUsage: Decodable {
     let devicesUsed: Int
     let deviceLimit: Int
     let monthlyBytes: Int64
+    let demo: Bool?
+    let trafficLimitGB: Double?
+    let trafficUnlimited: Bool?
     let email: String?
     let expiresAt: String?
     let subscriptionStatus: String?
@@ -88,7 +91,9 @@ struct VoxUsage: Decodable {
         case devicesUsed = "devices_used"
         case deviceLimit = "device_limit"
         case monthlyBytes = "monthly_bytes"
-        case email
+        case demo, email
+        case trafficLimitGB = "traffic_limit_gb"
+        case trafficUnlimited = "traffic_unlimited"
         case expiresAt = "expires_at"
         case subscriptionStatus = "subscription_status"
     }
