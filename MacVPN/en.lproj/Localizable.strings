@@ -192,6 +192,15 @@
 
 "Подписка" = "Subscription";
 "Активировать подписку" = "Activate subscription";
+"По коду" = "With a code";
+"По ссылке" = "With a link";
+"Ссылка подписки" = "Subscription link";
+"Введите код, который получили при покупке подписки." = "Enter the code you received when you bought your subscription.";
+"Подойдёт та же ссылка Vezde, что и для Happ." = "Use the same Vezde subscription link you use in Happ.";
+"Вставить" = "Paste";
+"В буфере обмена нет текста." = "The clipboard is empty.";
+"Проверяем подписку…" = "Checking subscription…";
+"Ссылка подписки недействительна." = "This subscription link is invalid.";
 "Выйти из подписки" = "Sign out";
 "Выберите страну и подключитесь." = "Choose a country and connect.";
 "Активируйте подписку и выберите страну." = "Activate your subscription and choose a country.";

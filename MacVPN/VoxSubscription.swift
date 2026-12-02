@@ -1,6 +1,34 @@
 import Foundation
 import Security
 
+enum VoxActivationMethod: CaseIterable {
+    case code, link
+
+    var invalidMessage: String {
+        switch self {
+        case .code: "Код активации недействителен."
+        case .link: "Ссылка подписки недействительна."
+        }
+    }
+
+    func credential(from input: String) -> String? {
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if self == .code {
+            return value.range(of: #"\Aqv_[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) == nil ? nil : value
+        }
+        let subscriptionHosts = ["webhook.mostgate.pro", "vibetomail.store", "vezdesim.pro"]
+        guard let url = URLComponents(string: value),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(), subscriptionHosts.contains(host),
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+              url.query == nil, url.fragment == nil,
+              url.percentEncodedPath.range(of: #"\A/vpn/sub/[A-Za-z0-9_-]{43}\z"#, options: .regularExpression) != nil else {
+            return nil
+        }
+        return "qh_" + url.percentEncodedPath.dropFirst("/vpn/sub/".count)
+    }
+}
+
 enum VoxProtocol: String, Codable, CaseIterable, Identifiable {
     case vless, wireguard, amneziawg
 
@@ -178,7 +206,10 @@ final class VoxSubscription {
         guard let http = response as? HTTPURLResponse, data.count <= 1_048_576 else {
             throw AppError(message: "Сервер подписки вернул некорректный ответ.")
         }
-        if http.statusCode == 401 { throw AppError(message: "Код активации недействителен.") }
+        if http.statusCode == 401 {
+            let method: VoxActivationMethod = token.hasPrefix("qh_") ? .link : .code
+            throw AppError(message: method.invalidMessage)
+        }
         if http.statusCode != 200 {
             let code = (try? JSONDecoder().decode(Rejection.self, from: data))?.error
             let message: String

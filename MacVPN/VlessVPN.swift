@@ -383,27 +383,37 @@ final class VPNModel: ObservableObject {
 
     func loadVoxCountries() {
         guard let vox, let token = vox.token(), !voxBusy else { return }
-        refreshVoxCountries(using: vox, token: token, activating: false)
+        refreshVoxCountries(using: vox, token: token)
     }
 
-    func activateVox(_ proposedCode: String, onSuccess: @escaping () -> Void) {
+    func activateVox(_ input: String, method: VoxActivationMethod = .code,
+                     onFailure: ((String) -> Void)? = nil, onSuccess: @escaping () -> Void) {
         guard let vox, isIdle, !voxBusy else { return }
-        let code = proposedCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard code.range(of: #"^qv_[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else {
-            errorMessage = "Код активации недействителен."
+        guard let token = method.credential(from: input) else {
+            if let onFailure { onFailure(method.invalidMessage) }
+            else { errorMessage = method.invalidMessage }
             return
         }
-        refreshVoxCountries(using: vox, token: code, activating: true, onSuccess: onSuccess)
+        refreshVoxCountries(using: vox, token: token, activation: method, onFailure: onFailure, onSuccess: onSuccess)
     }
 
-    private func refreshVoxCountries(using vox: VoxSubscription, token: String, activating: Bool,
+    private func refreshVoxCountries(using vox: VoxSubscription, token: String,
+                                     activation: VoxActivationMethod? = nil, onFailure: ((String) -> Void)? = nil,
                                      onSuccess: (() -> Void)? = nil) {
         voxBusy = true
         Task { @MainActor in
             defer { voxBusy = false }
             do {
                 let countries = try await vox.countries(token: token)
-                if activating {
+                var linkedUsage: VoxUsage?
+                if activation == .link {
+                    let usage = try await vox.usage(token: token)
+                    guard usage.subscriptionStatus == "active" else {
+                        throw AppError(message: "Доступ по подписке приостановлен.")
+                    }
+                    linkedUsage = usage
+                }
+                if activation != nil {
                     try vox.save(token: token)
                     voxActivated = true
                 }
@@ -420,14 +430,20 @@ final class VPNModel: ObservableObject {
                         defaults.set(voxCountry, forKey: "voxCountry")
                     }
                 }
-                if activating {
+                if activation != nil {
                     chooseVox()
                     if !tunnelInUse { detail = "Выберите страну и подключитесь." }
-                    refreshVoxUsage()
+                    if let linkedUsage {
+                        voxUsage = linkedUsage
+                        voxUsageUnavailable = false
+                    } else {
+                        refreshVoxUsage()
+                    }
                 }
                 onSuccess?()
             } catch {
-                errorMessage = error.localizedDescription
+                if let onFailure { onFailure(error.localizedDescription) }
+                else { errorMessage = error.localizedDescription }
             }
         }
     }
