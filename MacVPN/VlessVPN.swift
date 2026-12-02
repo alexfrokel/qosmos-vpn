@@ -409,7 +409,8 @@ final class VPNModel: ObservableObject {
                 if activation == .link {
                     let usage = try await vox.usage(token: token)
                     guard usage.subscriptionStatus == "active" else {
-                        throw AppError(message: "Доступ по подписке приостановлен.")
+                        throw AppError(message: usage.subscriptionStatus == "expired"
+                                       ? "Срок подписки истёк." : "Доступ по подписке приостановлен.")
                     }
                     linkedUsage = usage
                 }
@@ -463,6 +464,22 @@ final class VPNModel: ObservableObject {
             }
             voxUsageTask = nil
         }
+    }
+
+    func voxDevices() async throws -> VoxDeviceList {
+        guard let vox, let token = vox.token() else {
+            throw AppError(message: "Войдите в подписку Vezde.")
+        }
+        let deviceID = defaults.string(forKey: "voxDeviceID").flatMap(UUID.init(uuidString:))
+        return try await vox.devices(token: token, deviceID: deviceID)
+    }
+
+    func resetVoxDevice(_ slot: Int) async throws {
+        guard let vox, let token = vox.token() else {
+            throw AppError(message: "Войдите в подписку Vezde.")
+        }
+        try await vox.resetDevice(token: token, slot: slot)
+        refreshVoxUsage()
     }
 
     func clearVoxAccess() {

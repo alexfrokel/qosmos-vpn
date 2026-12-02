@@ -99,6 +99,30 @@ struct VoxUsage: Decodable {
     }
 }
 
+struct VoxRegisteredDevice: Decodable, Identifiable {
+    let slot: Int
+    let online: Bool
+    let lastSeenAt: String?
+    let shared: Bool
+    let current: Bool
+    var id: Int { slot }
+
+    enum CodingKeys: String, CodingKey {
+        case slot, online, shared, current
+        case lastSeenAt = "last_seen_at"
+    }
+}
+
+struct VoxDeviceList: Decodable {
+    let devices: [VoxRegisteredDevice]
+    let canReset: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case devices
+        case canReset = "can_reset"
+    }
+}
+
 private final class VoxNoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
@@ -172,6 +196,18 @@ final class VoxSubscription {
         try await request("subscription", token: token)
     }
 
+    func devices(token: String, deviceID: UUID?) async throws -> VoxDeviceList {
+        let query = deviceID.map { [URLQueryItem(name: "device_id", value: $0.uuidString)] } ?? []
+        return try await request("devices", token: token, query: query)
+    }
+
+    func resetDevice(token: String, slot: Int) async throws {
+        struct Result: Decodable { let reset: Bool }
+        let body = try JSONEncoder().encode(["slot": slot])
+        let response: Result = try await request("devices/reset", token: token, body: body)
+        guard response.reset else { throw AppError(message: "Не удалось сбросить устройство.") }
+    }
+
     func config(token: String, country: String, deviceID: UUID, choice: VoxProtocol) async throws -> String {
         let body = try JSONEncoder().encode(Device(country: country, device_id: deviceID, protocolName: choice))
         let response: Configuration = try await request("config", token: token, body: body)
@@ -188,8 +224,15 @@ final class VoxSubscription {
         return config
     }
 
-    private func request<T: Decodable>(_ path: String, token: String, body: Data? = nil) async throws -> T {
-        var request = URLRequest(url: origin.appendingPathComponent("v1").appendingPathComponent(path))
+    private func request<T: Decodable>(_ path: String, token: String, body: Data? = nil,
+                                       query: [URLQueryItem] = []) async throws -> T {
+        let endpoint = path.split(separator: "/").reduce(origin.appendingPathComponent("v1")) {
+            $0.appendingPathComponent(String($1))
+        }
+        var target = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
+        if !query.isEmpty { target?.queryItems = query }
+        guard let url = target?.url else { throw AppError(message: "Сервер подписки недоступен. Повторите попытку.") }
+        var request = URLRequest(url: url)
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
@@ -221,6 +264,9 @@ final class VoxSubscription {
             switch code {
             case "device_limit": message = "Достигнут лимит устройств подписки."
             case "account_inactive": message = "Доступ по подписке приостановлен."
+            case "subscription_expired": message = "Срок подписки истёк."
+            case "device_not_found": message = "Этот слот уже свободен."
+            case "reset_requires_code": message = "Для сброса устройств войдите по коду активации."
             case "invalid_profile": message = "Сервер выдал некорректный профиль VPN."
             case "country_unavailable": message = "Эта страна сейчас недоступна для выбранного протокола."
             case "demo_required": message = "Сервер подписки недоступен. Повторите попытку."

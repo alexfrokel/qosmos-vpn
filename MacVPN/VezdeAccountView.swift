@@ -71,6 +71,7 @@ struct VezdeAccountView: View {
     @State private var subscriptionLink = ""
     @State private var activationMethod: VoxActivationMethod = .code
     @State private var activationError: String?
+    @State private var showingDevices = false
     @FocusState private var activationFieldFocused: Bool
 
     private var connected: Bool { model.state == .connected }
@@ -98,7 +99,7 @@ struct VezdeAccountView: View {
             if model.voxActivated {
                 identity
                 subscription
-                if let usage = model.voxUsage { usageSummary(usage) }
+                usageSummary(model.voxUsage)
                 if model.voxUsageUnavailable {
                     Text(preferences.text("Данные подписки недоступны. Обновить."))
                         .font(.system(size: 12))
@@ -117,6 +118,9 @@ struct VezdeAccountView: View {
         .foregroundStyle(VezdeLayout.ink)
         .onAppear { if model.voxActivated { model.refreshVoxUsage() } }
         .onDisappear { clearActivationForm() }
+        .sheet(isPresented: $showingDevices) {
+            VezdeDeviceSheet(model: model, preferences: preferences)
+        }
     }
 
     private var identity: some View {
@@ -160,7 +164,8 @@ struct VezdeAccountView: View {
             }
             Divider().overlay(.white.opacity(0.06))
             HStack(spacing: 8) {
-                Label(preferences.text("Действует до"), systemImage: "calendar")
+                Label(preferences.text(model.voxUsage?.expiresAt == nil ? "Срок доступа" : "Действует до"),
+                      systemImage: "calendar")
                     .foregroundStyle(VezdeLayout.muted)
                 Spacer(minLength: 5)
                 Text(expirationLabel)
@@ -186,21 +191,35 @@ struct VezdeAccountView: View {
         .background(panel, in: RoundedRectangle(cornerRadius: 15))
     }
 
-    private func usageSummary(_ usage: VoxUsage) -> some View {
+    private func usageSummary(_ usage: VoxUsage?) -> some View {
         VStack(spacing: 9) {
-            usageRow("Устройства", icon: "laptopcomputer.and.iphone",
-                     value: "\(usage.devicesUsed) / \(usage.deviceLimit)")
-            Divider()
-            usageRow("Трафик за месяц", icon: "arrow.up.arrow.down",
-                     value: ByteCountFormatter.string(fromByteCount: usage.monthlyBytes, countStyle: .decimal))
-            if usage.trafficUnlimited == true {
+            Button { showingDevices = true } label: {
+                HStack(spacing: 9) {
+                    usageRow("Устройства", icon: "laptopcomputer.and.iphone",
+                             value: usage.map { "\($0.devicesUsed) / \($0.deviceLimit)" } ?? "—")
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(VezdeLayout.muted)
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(VezdePress())
+            .help(preferences.text("Показать список устройств"))
+            if let usage {
                 Divider()
-                usageRow("Лимит трафика", icon: "infinity", value: preferences.text("Безлимит"))
-            } else if let limit = usage.trafficLimitGB {
-                Divider()
-                let locale = Locale(identifier: preferences.language.rawValue)
-                usageRow("Лимит трафика", icon: "gauge.with.dots.needle.33percent",
-                         value: limit.formatted(.number.locale(locale)) + " " + preferences.text("ГБ"))
+                usageRow("Трафик за месяц", icon: "arrow.up.arrow.down",
+                         value: ByteCountFormatter.string(fromByteCount: usage.monthlyBytes, countStyle: .decimal))
+                if usage.trafficUnlimited == true {
+                    Divider()
+                    usageRow("Лимит трафика", icon: "infinity", value: preferences.text("Безлимит"))
+                } else if let limit = usage.trafficLimitGB {
+                    Divider()
+                    let locale = Locale(identifier: preferences.language.rawValue)
+                    usageRow("Лимит трафика", icon: "gauge.with.dots.needle.33percent",
+                             value: limit.formatted(.number.locale(locale)) + " " + preferences.text("ГБ"))
+                }
             }
         }
         .padding(13)
@@ -375,18 +394,178 @@ struct VezdeAccountView: View {
         case "active": return "Активна"
         case "suspended": return "Приостановлена"
         case "pending": return "Ожидает подключения"
+        case "expired": return "Срок истёк"
         default: return nil
         }
     }
 
     private var expirationLabel: String {
-        guard let timestamp = model.voxUsage?.expiresAt,
-              let date = ISO8601DateFormatter().date(from: timestamp) else {
-            return preferences.text("Дата не указана")
-        }
+        guard let usage = model.voxUsage else { return "—" }
+        guard let timestamp = usage.expiresAt else { return preferences.text("Без даты окончания") }
+        guard let date = ISO8601DateFormatter().date(from: timestamp) else { return "—" }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: preferences.language.rawValue)
         formatter.dateStyle = .medium
+        formatter.timeStyle = .short
         return formatter.string(from: date)
+    }
+}
+
+private struct VezdeDeviceSheet: View {
+    @ObservedObject var model: VPNModel
+    @ObservedObject var preferences: AppPreferences
+    @Environment(\.dismiss) private var dismiss
+    @State private var list: VoxDeviceList?
+    @State private var error: String?
+    @State private var loading = false
+    @State private var resetting = false
+    @State private var resetCandidate: VoxRegisteredDevice?
+    @State private var confirmingReset = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                Text(preferences.text("Устройства"))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                Spacer()
+                Button { Task { await reload() } } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(VezdePress())
+                .help(preferences.text("Обновить список устройств"))
+                .accessibilityLabel(preferences.text("Обновить список устройств"))
+                .disabled(loading || resetting)
+            }
+            if let list {
+                if list.devices.isEmpty {
+                    Text(preferences.text("Устройств пока нет."))
+                        .foregroundStyle(VezdeLayout.muted)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 7) {
+                            ForEach(list.devices) { device in
+                                deviceRow(device, canReset: list.canReset)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 290)
+                }
+                if !list.canReset, !list.devices.isEmpty {
+                    Text(preferences.text("Для сброса устройств войдите по коду активации."))
+                        .font(.system(size: 12))
+                        .foregroundStyle(VezdeLayout.muted)
+                }
+            }
+            if let error {
+                Label(preferences.text(error), systemImage: "exclamationmark.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+            }
+            HStack {
+                if loading || resetting { ProgressView().controlSize(.small) }
+                Spacer()
+                Button(preferences.text("Готово")) { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(resetting)
+            }
+        }
+        .padding(20)
+        .frame(width: 410)
+        .tint(VezdeLayout.mint)
+        .interactiveDismissDisabled(resetting)
+        .task { await reload() }
+        .confirmationDialog(preferences.text("Сбросить слот устройства?"), isPresented: $confirmingReset,
+                            titleVisibility: .visible, presenting: resetCandidate) { device in
+            Button(preferences.text("Сбросить слот"), role: .destructive) {
+                Task { await reset(device) }
+            }
+            Button(preferences.text("Отмена"), role: .cancel) {}
+        } message: { device in
+            Text(preferences.text(device.shared
+                                  ? "Старые ключи перестанут работать у всех устройств на этой ссылке Happ."
+                                  : "Старые ключи этого слота перестанут работать."))
+        }
+    }
+
+    private func deviceRow(_ device: VoxRegisteredDevice, canReset: Bool) -> some View {
+        HStack(spacing: 11) {
+            Circle()
+                .fill(device.online ? VezdeLayout.mint : Color.secondary)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(format: preferences.text("Слот %d"), device.slot))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(preferences.text(device.online ? "В сети" : "Не в сети"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(VezdeLayout.muted)
+                if !device.online, let seen = lastConnection(device.lastSeenAt) {
+                    Text(seen)
+                        .font(.system(size: 10))
+                        .foregroundStyle(VezdeLayout.muted)
+                }
+            }
+            Spacer()
+            if device.current || device.shared {
+                Text(preferences.text(device.current ? "Этот Mac" : "Общий слот Happ"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(VezdeLayout.muted)
+            }
+            if canReset {
+                Button(preferences.text("Сбросить")) {
+                    resetCandidate = device
+                    confirmingReset = true
+                }
+                .buttonStyle(.bordered)
+                .disabled(loading || resetting)
+            }
+        }
+        .padding(10)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func lastConnection(_ timestamp: String?) -> String? {
+        guard let timestamp else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions.insert(.withFractionalSeconds)
+        var date = iso.date(from: timestamp)
+        if date == nil {
+            iso.formatOptions.remove(.withFractionalSeconds)
+            date = iso.date(from: timestamp)
+        }
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: preferences.language.rawValue)
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return String(format: preferences.text("Последнее подключение %@"), formatter.string(from: date))
+    }
+
+    @MainActor
+    private func reload() async {
+        guard !loading else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
+        do {
+            list = try await model.voxDevices()
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
+        }
+    }
+
+    @MainActor
+    private func reset(_ device: VoxRegisteredDevice) async {
+        guard !resetting else { return }
+        resetting = true
+        error = nil
+        defer { resetting = false }
+        do {
+            try await model.resetVoxDevice(device.slot)
+            await reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
