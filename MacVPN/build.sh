@@ -24,6 +24,7 @@ done
 install -m 0644 "$source_dir/Info.plist" "$app/Contents/Info.plist"
 if [[ "$variant" = vezde ]]; then
     plist="$app/Contents/Info.plist"
+    install -m 0644 "$source_dir/../VezdeVPN/assets/yurk-sprites.png" "$resources/yurk-sprites.png"
     plutil -replace CFBundleDisplayName -string "$app_name" "$plist"
     plutil -replace CFBundleName -string "$app_name" "$plist"
     plutil -replace CFBundleExecutable -string "$executable" "$plist"

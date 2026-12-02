@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 struct VezdeDashboard: View {
@@ -81,15 +82,12 @@ struct VezdeDashboard: View {
     }
 
     private var hero: some View {
-        ZStack(alignment: .bottomLeading) {
-            VezdeOrbitArt()
-                .saturation(highlighted ? 1 : 0)
+        VStack(spacing: 3) {
+            VezdeMascotArt(state: model.state)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 9)
                 .accessibilityHidden(true)
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0.37),
-                .init(color: highlighted ? Color(red: 0.031, green: 0.089, blue: 0.073) : Color(white: 0.077),
-                      location: 1)
-            ], startPoint: .top, endPoint: .bottom)
+            Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 7) {
                 if highlighted, let exitIP = model.exitIP {
                     HStack(spacing: 7) {
@@ -138,9 +136,19 @@ struct VezdeDashboard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 17)
         }
-        .frame(height: 230)
+        .frame(minHeight: 230)
+        .background {
+            RadialGradient(
+                colors: highlighted ? [Color(red: 0.10, green: 0.27, blue: 0.20), Color(white: 0.075)]
+                                    : [Color(white: 0.16), Color(white: 0.075)],
+                center: UnitPoint(x: 0.5, y: 0.25),
+                startRadius: 8,
+                endRadius: 210
+            )
+        }
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.white.opacity(0.12)))
     }
@@ -448,75 +456,68 @@ private struct VezdePressBody: View {
     }
 }
 
-private struct VezdeOrbitArt: View {
-    private let deep = Color(red: 0.026, green: 0.124, blue: 0.12)
-    private let earth = Color(red: 0.06, green: 0.42, blue: 0.35)
-    private let light = Color(red: 0.63, green: 1, blue: 0.73)
-    private let sun = Color(red: 1, green: 0.72, blue: 0.42)
+private struct VezdeMascotArt: View {
+    private enum Pose: CaseIterable {
+        case sleeping, peeking, leaping
 
-    var body: some View {
-        Canvas { context, size in
-            let center = CGPoint(x: size.width * 0.65, y: size.height * 0.40)
-            let radius = size.height * 0.32
-            let globe = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
-                                               width: radius * 2, height: radius * 2))
-            context.fill(Path(CGRect(origin: .zero, size: size)),
-                         with: .radialGradient(Gradient(colors: [earth.opacity(0.55), deep]),
-                                               center: center, startRadius: 4, endRadius: size.width * 0.66))
-            for x in stride(from: 15.0, to: size.width, by: 15) {
-                for y in stride(from: 14.0, to: size.height, by: 15) {
-                    let dot = CGRect(x: x, y: y, width: 1.25, height: 1.25)
-                    context.fill(Path(ellipseIn: dot), with: .color(light.opacity(0.23)))
-                }
-            }
-
-            let track = route(in: size, height: 0)
-            let echo = route(in: size, height: 19)
-            context.stroke(echo, with: .color(light.opacity(0.25)), style: StrokeStyle(lineWidth: 1, dash: [2, 5]))
-            context.stroke(track, with: .color(light.opacity(0.55)), lineWidth: 1.3)
-            context.fill(globe, with: .radialGradient(Gradient(colors: [light, earth, deep]),
-                                                       center: CGPoint(x: center.x - radius * 0.43, y: center.y - radius * 0.57),
-                                                       startRadius: 3, endRadius: radius * 1.63))
-            context.drawLayer { layer in
-                layer.clip(to: globe)
-                for index in 0..<11 {
-                    let x = center.x - radius * 1.65 + CGFloat(index) * 22
-                    let stripe = Path { path in
-                        path.move(to: CGPoint(x: x, y: center.y - radius * 1.13))
-                        path.addQuadCurve(to: CGPoint(x: x + 96, y: center.y + radius * 1.15),
-                                          control: CGPoint(x: x - 13, y: center.y + radius * 0.40))
-                    }
-                    layer.stroke(stripe, with: .color(light.opacity(index.isMultiple(of: 3) ? 0.58 : 0.33)),
-                                 lineWidth: index.isMultiple(of: 3) ? 1.2 : 0.8)
-                }
-            }
-            context.stroke(globe, with: .color(light.opacity(0.62)), lineWidth: 0.8)
-            let front = Path { path in
-                path.move(to: CGPoint(x: size.width * 0.30, y: size.height * 0.61))
-                path.addQuadCurve(to: CGPoint(x: size.width * 0.95, y: size.height * 0.24),
-                                  control: CGPoint(x: size.width * 0.78, y: size.height * 0.72))
-            }
-            context.stroke(front,
-                           with: .linearGradient(Gradient(colors: [light.opacity(0.12), light, sun]),
-                                                 startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)),
-                           style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-            for (x, y, r, color) in [(0.19, 0.30, 3.5, light), (0.36, 0.19, 2.1, light),
-                                      (0.89, 0.28, 7.0, sun), (0.90, 0.59, 2.3, light),
-                                      (0.27, 0.49, 2.0, sun), (0.81, 0.13, 1.9, light)] {
-                let px = size.width * x
-                let py = size.height * y
-                context.fill(Path(ellipseIn: CGRect(x: px - r, y: py - r, width: 2 * r, height: 2 * r)),
-                             with: .color(color))
+        // Pixel bounds of each transparent illustration in yurk-sprites.png.
+        var spriteBounds: CGRect {
+            switch self {
+            case .sleeping: CGRect(x: 61, y: 331, width: 423, height: 376)
+            case .peeking: CGRect(x: 558, y: 376, width: 362, height: 302)
+            case .leaping: CGRect(x: 1012, y: 327, width: 497, height: 361)
             }
         }
     }
 
-    private func route(in size: CGSize, height: CGFloat) -> Path {
-        Path { path in
-            path.move(to: CGPoint(x: -14, y: size.height * 0.49 + height))
-            path.addCurve(to: CGPoint(x: size.width + 13, y: size.height * 0.29 + height),
-                          control1: CGPoint(x: size.width * 0.26, y: size.height * 0.88 + height),
-                          control2: CGPoint(x: size.width * 0.75, y: -size.height * 0.06 + height))
+    let state: VPNModel.State
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var alternateTunnel = false
+
+    private static let sprites: [Pose: CGImage] = {
+        guard let url = Bundle.main.url(forResource: "yurk-sprites", withExtension: "png"),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let sheet = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return [:] }
+        var sprites: [Pose: CGImage] = [:]
+        for pose in Pose.allCases {
+            sprites[pose] = sheet.cropping(to: pose.spriteBounds)
+        }
+        return sprites
+    }()
+
+    private var pose: Pose {
+        switch state {
+        case .connecting, .reconnecting: .peeking
+        case .connected: .leaping
+        default: .sleeping
+        }
+    }
+
+    private var searchesForTunnel: Bool { state == .reconnecting && !reduceMotion }
+
+    var body: some View {
+        ZStack {
+            if let sprite = Self.sprites[pose] {
+                Image(decorative: sprite, scale: 2)
+                    .resizable()
+                    .scaledToFit()
+                    .saturation(pose == .leaping ? 1 : 0)
+                    .frame(width: 216, height: 127)
+                    .scaleEffect(x: searchesForTunnel && alternateTunnel ? -1 : 1, y: 1)
+                    .offset(x: searchesForTunnel ? (alternateTunnel ? 27 : -27) : 0)
+                    .id(searchesForTunnel && alternateTunnel)
+                    .transition(.opacity)
+            }
+        }
+        .frame(height: 127)
+        .task(id: searchesForTunnel) {
+            alternateTunnel = false
+            guard searchesForTunnel else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 1_250_000_000) }
+                catch { return }
+                withAnimation(.easeInOut(duration: 0.22)) { alternateTunnel.toggle() }
+            }
         }
     }
 }
