@@ -1,3 +1,4 @@
+import AppKit
 import ImageIO
 import SwiftUI
 
@@ -454,60 +455,33 @@ private struct VezdePressBody: View {
     }
 }
 
+enum VezdeBrand {
+    static let wordmark = load("ink-wordmark")
+    static let initial = load("ink-v")
+
+    private static func load(_ name: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: "png")
+            .flatMap { NSImage(contentsOf: $0) }
+    }
+}
+
 private struct VezdeWordmark: View {
     let connected: Bool
 
-    // The front edge leans forward while the cut ends share the angle of the V.
-    private static let slant = CGAffineTransform(a: 1, b: 0, c: -0.20, d: 1, tx: 5, ty: 0)
-    private static let initial = polygon([
-        (0, 1), (8.1, 1), (13, 17.1), (22.8, 1), (30, 1), (15.7, 25), (9.8, 25),
-    ]).applying(slant)
-
-    private static let letterE = polygon([
-        (0, 1), (21.5, 1), (18.2, 6.5), (6.4, 6.5),
-        (6.4, 10.1), (17.4, 10.1), (14.5, 15.3), (6.4, 15.3),
-        (6.4, 19.5), (21.5, 19.5), (18.2, 25), (0, 25),
-    ])
-
-    private static let name = Path { path in
-        path.addPath(letterE, transform: CGAffineTransform(translationX: 33.5, y: 0))
-        path.addPath(polygon([
-            (60, 1), (82, 1), (82, 5.2), (68.8, 19.5), (82.5, 19.5),
-            (79, 25), (58, 25), (58, 20.4), (70.8, 6.5), (56.8, 6.5),
-        ]))
-        path.addPath(polygon([(86, 1), (98, 1), (107.5, 6.8), (107.5, 19), (100, 25), (86, 25)]))
-        path.addPath(polygon([(92.5, 6.6), (97.2, 6.6), (101, 9.3), (101, 16.7),
-                              (97.4, 19.4), (92.5, 19.4)]))
-        path.addPath(letterE, transform: CGAffineTransform(translationX: 111, y: 0))
-    }.applying(slant)
-
-    private static let suffix = Path { path in
-        path.addLines([CGPoint(x: 143, y: 13), CGPoint(x: 147, y: 23.8), CGPoint(x: 152, y: 13)])
-        path.addLines([CGPoint(x: 155, y: 25), CGPoint(x: 155, y: 13), CGPoint(x: 160.3, y: 13),
-                       CGPoint(x: 163.1, y: 15.5), CGPoint(x: 160.3, y: 19), CGPoint(x: 155, y: 19)])
-        path.addLines([CGPoint(x: 167, y: 25), CGPoint(x: 167, y: 13),
-                       CGPoint(x: 175.3, y: 25), CGPoint(x: 175.3, y: 13)])
-    }.applying(slant)
-
     var body: some View {
-        Canvas { context, _ in
-            let ink = VezdeLayout.ink
-            let accent = connected ? VezdeLayout.mint : ink
-            context.fill(Self.initial, with: .color(accent))
-            context.fill(Self.name, with: .color(ink), style: FillStyle(eoFill: true))
-            context.stroke(Self.suffix, with: .color(connected ? accent : VezdeLayout.muted),
-                           style: StrokeStyle(lineWidth: 2.2, lineCap: .square, lineJoin: .bevel))
+        Group {
+            if let wordmark = VezdeBrand.wordmark {
+                Image(nsImage: wordmark)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 32)
+                    .saturation(connected ? 1 : 0)
+            } else {
+                Text("Vezde VPN").font(.headline)
+            }
         }
-        .frame(width: 181, height: 27)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Vezde VPN")
-    }
-
-    private static func polygon(_ points: [(CGFloat, CGFloat)]) -> Path {
-        Path { path in
-            path.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
-            path.closeSubpath()
-        }
     }
 }
 

@@ -1853,37 +1853,61 @@ private struct VPNMenuIcon: View {
     @ObservedObject var model: VPNModel
 
     var body: some View {
-        Image(nsImage: Self.symbol(connected: model.isConnected, blocked: model.internetBlocked))
+        let connected = model.isConnected
+        let blocked = model.internetBlocked
+        let icon = AppBuild.isVezde
+            ? Self.vezdeSymbol(connected: connected, blocked: blocked)
+            : Self.qosmosSymbol(connected: connected, blocked: blocked)
+        Image(nsImage: icon)
+            .renderingMode(icon.isTemplate ? .template : .original)
             .accessibilityLabel(AppBuild.name)
     }
 
-    private static func symbol(connected: Bool, blocked: Bool) -> NSImage {
+    private static func vezdeSymbol(connected: Bool, blocked: Bool) -> NSImage {
+        guard let initial = VezdeBrand.initial else {
+            return NSImage(systemSymbolName: "v.circle", accessibilityDescription: AppBuild.name) ?? NSImage()
+        }
+        let lit = connected && !blocked
+        let size = NSSize(width: blocked ? 26 : 22, height: 20)
+        let icon = NSImage(size: size, flipped: false) { _ in
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current?.imageInterpolation = .high
+            if lit {
+                let glow = NSShadow()
+                glow.shadowColor = NSColor(srgbRed: 0.18, green: 0.62, blue: 0.46, alpha: 0.85)
+                glow.shadowBlurRadius = 1.8
+                glow.shadowOffset = .zero
+                glow.set()
+            }
+            let width: CGFloat = 18
+            let height = width * initial.size.height / initial.size.width
+            initial.draw(in: NSRect(x: 2, y: (size.height - height) / 2, width: width, height: height),
+                         from: .zero, operation: .sourceOver, fraction: lit ? 1 : 0.48)
+            NSGraphicsContext.restoreGraphicsState()
+            if blocked {
+                NSColor.black.set()
+                Self.drawBlockedIndicator(x: 22)
+            }
+            return true
+        }
+        icon.isTemplate = !lit
+        return icon
+    }
+
+    private static func qosmosSymbol(connected: Bool, blocked: Bool) -> NSImage {
         let icon = NSImage(size: NSSize(width: 24, height: 20), flipped: false) { _ in
             NSColor.black.set()
-            if AppBuild.isVezde {
-                let mark = NSBezierPath()
-                mark.move(to: NSPoint(x: 2.75, y: 15.5))
-                mark.line(to: NSPoint(x: 10, y: 4.5))
-                mark.line(to: NSPoint(x: 17.25, y: 15.5))
-                mark.lineWidth = 2.7
-                mark.lineCapStyle = .round
-                mark.lineJoinStyle = .round
-                mark.stroke()
-            } else {
-                let ring = NSBezierPath(ovalIn: NSRect(x: 1.75, y: 2.5, width: 15, height: 15))
-                ring.lineWidth = 2.8
-                ring.stroke()
-                let tail = NSBezierPath()
-                tail.move(to: NSPoint(x: 11, y: 6.5))
-                tail.line(to: NSPoint(x: 18, y: 1.5))
-                tail.lineWidth = 2.8
-                tail.lineCapStyle = .round
-                tail.stroke()
-            }
+            let ring = NSBezierPath(ovalIn: NSRect(x: 1.75, y: 2.5, width: 15, height: 15))
+            ring.lineWidth = 2.8
+            ring.stroke()
+            let tail = NSBezierPath()
+            tail.move(to: NSPoint(x: 11, y: 6.5))
+            tail.line(to: NSPoint(x: 18, y: 1.5))
+            tail.lineWidth = 2.8
+            tail.lineCapStyle = .round
+            tail.stroke()
             if blocked {
-                let mark = NSBezierPath(roundedRect: NSRect(x: 20, y: 7.5, width: 2.5, height: 8), xRadius: 1, yRadius: 1)
-                mark.fill()
-                NSBezierPath(ovalIn: NSRect(x: 20, y: 3.25, width: 2.5, height: 2.5)).fill()
+                Self.drawBlockedIndicator(x: 20)
             } else if connected {
                 NSBezierPath(ovalIn: NSRect(x: 19.25, y: 12.5, width: 4.25, height: 4.25)).fill()
             }
@@ -1891,6 +1915,11 @@ private struct VPNMenuIcon: View {
         }
         icon.isTemplate = true
         return icon
+    }
+
+    private static func drawBlockedIndicator(x: CGFloat) {
+        NSBezierPath(roundedRect: NSRect(x: x, y: 7.5, width: 2.5, height: 8), xRadius: 1, yRadius: 1).fill()
+        NSBezierPath(ovalIn: NSRect(x: x, y: 3.25, width: 2.5, height: 2.5)).fill()
     }
 }
 
