@@ -64,7 +64,11 @@ for license in xray-LICENSE sing-box-LICENSE; do
         install -m 0644 "$engines/$license" "$resources/$license"
     fi
 done
-xcrun swift -module-cache-path "$module_cache" "$source_dir/Icon.swift" "$build/app-icon.png" "$variant"
+if [[ "$variant" = vezde ]]; then
+    install -m 0644 "$source_dir/../VezdeVPN/assets/app-icon.png" "$build/app-icon.png"
+else
+    xcrun swift -module-cache-path "$module_cache" "$source_dir/Icon.swift" "$build/app-icon.png"
+fi
 for size in 16 32 128 256 512; do
     double=$((size * 2))
     base=$(printf 'icon_%sx%s' "$size" "$size")
