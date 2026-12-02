@@ -449,7 +449,7 @@ private struct VezdeDeviceSheet: View {
                             }
                         }
                     }
-                    .frame(height: min(290, CGFloat(list.devices.count) * 64))
+                    .frame(height: min(290, CGFloat(list.devices.count) * 72))
                 }
                 if !list.canReset, !list.devices.isEmpty {
                     Text(preferences.text("Для сброса устройств войдите по коду активации."))
@@ -499,36 +499,39 @@ private struct VezdeDeviceSheet: View {
     }
 
     private func deviceRow(_ device: VoxRegisteredDevice, canReset: Bool) -> some View {
-        HStack(spacing: 11) {
-            Circle()
-                .fill(device.online ? VezdeLayout.mint : Color.secondary)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(String(format: preferences.text("Слот %d"), device.slot))
-                    .font(.system(size: 14, weight: .semibold))
-                Text(preferences.text(device.online ? "В сети" : "Не в сети"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(VezdeLayout.muted)
-                if !device.online, let seen = lastConnection(device.lastSeenAt) {
-                    Text(seen)
-                        .font(.system(size: 10))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 11) {
+                Circle()
+                    .fill(device.online ? VezdeLayout.mint : Color.secondary)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(format: preferences.text("Слот %d"), device.slot))
+                        .font(.system(size: 14, weight: .semibold))
+                    Text(preferences.text(device.online ? "В сети" : "Не в сети"))
+                        .font(.system(size: 11))
                         .foregroundStyle(VezdeLayout.muted)
                 }
-            }
-            Spacer()
-            if device.current || device.shared {
-                Text(preferences.text(device.current ? "Этот Mac" : "Общий слот Happ"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(VezdeLayout.muted)
-            }
-            if canReset {
-                Button(preferences.text("Сбросить")) {
-                    resetCandidate = device
-                    confirmingReset = true
+                Spacer()
+                if device.current || device.shared {
+                    Text(preferences.text(device.current ? "Этот Mac" : "Общий слот Happ"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(VezdeLayout.muted)
                 }
-                .buttonStyle(.bordered)
-                .disabled(loading || resetting)
+                if canReset {
+                    Button(preferences.text("Сбросить")) {
+                        resetCandidate = device
+                        confirmingReset = true
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(loading || resetting)
+                }
+            }
+            if !device.online, let seen = lastConnection(device.lastSeenAt) {
+                Text(seen)
+                    .font(.system(size: 11))
+                    .foregroundStyle(VezdeLayout.muted)
+                    .padding(.leading, 18)
             }
         }
         .padding(10)
