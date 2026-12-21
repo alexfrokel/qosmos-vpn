@@ -36,7 +36,7 @@ SERVICE = Path("/Library/Application Support/QosmosVPN")
 SERVICE_SOCKET = SERVICE / "tunnel.sock"
 SERVICE_READY = SERVICE / "tunnel-dns-v3"
 SPLIT_SERVICE_READY = SERVICE / "tunnel-split-v5"
-RU_SPLIT_SERVICE_READY = SERVICE / "tunnel-split-ru-v12"
+RU_SPLIT_SERVICE_READY = SERVICE / "tunnel-split-ru-v14"
 CLOUDFLARE_SERVICE_READY = SERVICE / "tunnel-cloudflare-v7"
 VPN_SITES_SERVICE_READY = SERVICE / "tunnel-vpn-sites-v8"
 EXTENDED_SPLIT_SERVICE_READY = SERVICE / "tunnel-split-v9"
@@ -625,6 +625,11 @@ def connect(profile, allow_install, protect, direct_sites, direct_ru=False, prev
         direct_sites = ""
         direct_ru = False
     direct_hosts = parse_site_hosts(direct_sites, "Укажите до 20 доменов сайтов напрямую, через запятую.")
+    if direct_ru:
+        # These names are resolved per connection by the tunnel. A duplicate in
+        # the manual list must not pin an old address or block VPN startup.
+        direct_hosts = [host for host in direct_hosts if not host.endswith((".ru", ".xn--p1ai"))]
+        direct_sites = ",".join(direct_hosts)
     storage = Path.home() / "Library/Application Support/VLESS VPN"
     storage.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (storage / "connection.lock").open("a") as lock:

@@ -16,6 +16,9 @@ struct SplitTunnel {
     let vpnSites: [String]
 
     private static let russianDomainSuffixes = [".ru", ".xn--p1ai"]
+    private static let fakeIPServer: [String: Any] = [
+        "type": "fakeip", "tag": "qosmos-fakeip", "inet4_range": "198.18.128.0/17"
+    ]
 
     static let nonPublicIPv4 = [
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
@@ -39,7 +42,9 @@ struct SplitTunnel {
               name.range(of: #"^en[0-9]+$"#, options: .regularExpression) != nil,
               let router = state["Router"] as? String, Self.ipv4(router) != nil,
               if_nametoindex(name) != 0 else { throw SplitError.noPhysicalInterface }
-        self.sites = sites
+        self.sites = sites.filter { site in
+            !directRuSites || !Self.russianDomainSuffixes.contains(where: { site.host.hasSuffix($0) })
+        }
         self.directRuSites = directRuSites
         self.vpnSites = vpnSites
         self.cloudflareEdge = cloudflareEdge
@@ -168,7 +173,7 @@ struct SplitTunnel {
         config["route"] = route
         directDNS["tag"] = "qosmos-direct-dns"
         directDNS["detour"] = "qosmos-direct"
-        servers += [directDNS, ["type": "fakeip", "tag": "qosmos-fakeip", "inet4_range": "198.18.128.0/17"]]
+        servers += [directDNS, fakeIPServer]
         dns["servers"] = servers
         dns["rules"] = [
             ["query_type": ["AAAA", "HTTPS", "SVCB"], "action": "predefined", "rcode": "NOERROR"],
@@ -177,15 +182,20 @@ struct SplitTunnel {
         ]
         dns["final"] = "qosmos-direct-dns"
         config["dns"] = dns
+        enableFakeIPCache(&config, path: cachePath)
+    }
+
+    private static func enableFakeIPCache(_ config: inout [String: Any], path: String) {
+        // Keep the same mapping across reconnects while clients cache DNS answers.
         var experimental = config["experimental"] as? [String: Any] ?? [:]
-        experimental["cache_file"] = ["enabled": true, "path": cachePath, "store_fakeip": true]
+        experimental["cache_file"] = ["enabled": true, "path": path, "store_fakeip": true]
         config["experimental"] = experimental
     }
 
     func configure(_ config: inout [String: Any], uid: uid_t, serviceDirectory: URL) throws {
+        let cachePath = "/private/var/run/qosmos-fakeip-\(uid).db"
         if !vpnSites.isEmpty {
-            try Self.configureVPNOnly(&config, sites: vpnSites, interface: interface,
-                                      cachePath: "/private/var/run/qosmos-fakeip-\(uid).db")
+            try Self.configureVPNOnly(&config, sites: vpnSites, interface: interface, cachePath: cachePath)
             return
         }
         guard !sites.isEmpty || directRuSites else { return }
@@ -205,7 +215,9 @@ struct SplitTunnel {
             "network": "tcp", "port": [80, 443],
             "action": "sniff", "sniffer": ["http", "tls"]
         ]
-        if !directRuSites { sniff["ip_cidr"] = addresses.map { $0 + "/32" } }
+        // Only inspect literal IP connections (cached addresses or browser DNS).
+        // A FakeIP connection already has the original hostname before sniffing.
+        sniff["ip_cidr"] = directRuSites ? ["0.0.0.0/0"] : addresses.map { $0 + "/32" }
         var directRules: [[String: Any]] = sites.map { site in
             [
                 "type": "logical", "mode": "and",
@@ -224,10 +236,15 @@ struct SplitTunnel {
                   !exact.isEmpty, !suffixes.isEmpty,
                   exact.allSatisfy(Self.validHost), suffixes.allSatisfy(Self.validHost) else { throw SplitError.invalidTemplate }
             russianSiteMatch = ["domain": exact, "domain_suffix": Self.russianDomainSuffixes + suffixes]
+            let web = russianSiteMatch.merging(["network": "tcp", "port": [80, 443]]) { _, new in new }
+            // Resolve before checking the public-address guard. Never bypass the
+            // tunnel for all tenants of a CDN just because one name matched.
+            directRules.append(web.merging(["action": "resolve", "server": "qosmos-direct-dns",
+                                            "strategy": "ipv4_only"]) { _, new in new })
             directRules.append([
                 "type": "logical", "mode": "and",
                 "rules": [
-                    russianSiteMatch.merging(["network": "tcp", "port": [80, 443], "protocol": ["http", "tls"]]) { _, new in new },
+                    web,
                     ["ip_cidr": ["0.0.0.0/0"]],
                     ["ip_cidr": Self.nonPublicIPv4, "invert": true]
                 ],
@@ -258,8 +275,12 @@ struct SplitTunnel {
             directDNS["tag"] = "qosmos-direct-dns"
             directDNS.removeValue(forKey: "detour")
             directDNS["bind_interface"] = interface
-            servers.append(directDNS)
+            servers += [directDNS, Self.fakeIPServer]
             dns["servers"] = servers
+            Self.enableFakeIPCache(&config, path: cachePath)
+            dnsRules.insert(russianSiteMatch.merging([
+                "query_type": ["A"], "action": "route", "server": "qosmos-fakeip", "rewrite_ttl": 1
+            ]) { _, new in new }, at: 0)
             dnsRules += [
                 russianSiteMatch.merging(["query_type": ["AAAA", "HTTPS", "SVCB"],
                                           "action": "predefined", "rcode": "NOERROR"]) { _, new in new },

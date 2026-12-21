@@ -171,10 +171,15 @@ final class VPNModel: ObservableObject {
         detail = "Восстанавливаем соединение с VPN…"
     }
 
+    var hasPendingSplitChanges: Bool {
+        guard state == .connected, let request = connectionRequest, let activeRequest else { return false }
+        return request.directSites != activeRequest.directSites || request.directRuSites != activeRequest.directRuSites
+            || request.vpnSites != activeRequest.vpnSites
+    }
+
     func reconnectWithCurrentSettings() {
         guard state == .connected, let request = connectionRequest, let activeRequest else { return }
-        if request.profile == activeRequest.profile && request.directSites == activeRequest.directSites
-            && request.directRuSites == activeRequest.directRuSites && request.vpnSites == activeRequest.vpnSites {
+        if request.profile == activeRequest.profile && !hasPendingSplitChanges {
             reconnect()
         } else {
             reconnectWithSettingsPending = true
@@ -267,7 +272,9 @@ final class VPNModel: ObservableObject {
                 if self.autoConnectPending {
                     self.autoConnectPending = false
                     if !active && (!blocked || self.resumeAfterUpdate) && self.isIdle {
-                        self.connect(allowInstall: false)
+                        // Only an update explicitly requested by the user may need
+                        // to upgrade the tunnel helper before restoring the session.
+                        self.connect(allowInstall: self.resumeAfterUpdate)
                     }
                     self.resumeAfterUpdate = false
                 }

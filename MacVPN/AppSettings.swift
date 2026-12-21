@@ -499,6 +499,14 @@ struct QosmosSettingsView: View {
                         .labelsHidden().toggleStyle(.switch)
                 }
             }
+            if model.hasPendingSplitChanges {
+                Button(preferences.text("Применить и переподключить")) {
+                    model.showSettings = false
+                    model.reconnectWithCurrentSettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(only && preferences.vpnSites.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
         }
         .padding(.vertical, 11)
     }

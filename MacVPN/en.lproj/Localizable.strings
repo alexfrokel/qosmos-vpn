@@ -51,6 +51,7 @@
 "Подключение остановилось." = "The connection stopped.";
 "Подключено" = "Connected";
 "Подключить" = "Connect";
+"Применить и переподключить" = "Apply and reconnect";
 "При автозапуске оставлять значок в строке меню" = "Keep the app in the menu bar when launched at login";
 "Проверить сейчас" = "Check now";
 "Проверяем профиль и соединение с сервером…" = "Checking the profile and the server connection…";
